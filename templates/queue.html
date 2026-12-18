@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block rail %}
+  <div class="progress-label"><span>Decided</span><b>{{ stats.decided }} / {{ stats.total }}</b></div>
+  <div class="progress"><span style="width: {{ (100 * stats.decided / stats.total) if stats.total else 0 }}%"></span></div>
+
+  <h4>Waiting</h4>
+  <ul>
+    <li><a href="{{ url_for('queue') }}" {% if not kind %}aria-current="page"{% endif %}><span class="dot" style="--kc: var(--ink-2)"></span>All<span class="count">{{ pending|length }}</span></a></li>
+    {% for k, rows in groups %}
+      <li class="k-{{ k }}"><a href="{{ url_for('queue', kind=k) }}" {% if kind == k %}aria-current="page"{% endif %}><span class="dot"></span>{{ KIND_LABEL.get(k, k) }}<span class="count">{{ rows|length }}</span></a></li>
+    {% else %}
+      <li class="meta">Nothing waiting.</li>
+    {% endfor %}
+  </ul>
+
+  {% if run %}
+  <h4>Last run</h4>
+  <p class="meta">
+    {{ run.ran_at }}<br>
+    {{ run.summary.in_sync|length }} already correct<br>
+    {{ run.summary.counts.already_decided }} skipped as decided<br>
+    {{ run.summary.counts.stale }} gone stale
+  </p>
+  {% endif %}
+{% endblock %}
+
+{% block body %}
+<div class="pagehead">
+  <h1>Review queue</h1>
+  <p>{{ pending|length }} waiting · nothing writes until you approve</p>
+</div>
+
+{% for row in failed %}{% with actions=true %}{% include "_card.html" %}{% endwith %}{% endfor %}
+
+{% for k, rows in shown %}
+  <h2 class="group-title k-{{ k }}" id="g-{{ k }}">{{ KIND_LABEL.get(k, k) }} · {{ rows|length }}</h2>
+  {% for row in rows %}{% with actions=true %}{% include "_card.html" %}{% endwith %}{% endfor %}
+{% endfor %}
+
+{% if kind and not shown %}
+  <div class="empty-state"><b>Nothing left here</b>Every {{ KIND_LABEL.get(kind, kind)|lower }} item is decided. <a href="{{ url_for('queue') }}">Back to the full queue</a>.</div>
+{% elif not pending and not failed %}
+  <div class="empty-state">
+    {% if run %}<b>Queue clear</b>Every proposal from the last run has been decided. Run the pipeline again any time; decided items will not come back.
+    {% else %}<b>No runs yet</b>Click <em>Run pipeline</em> to scrape the website and compare it with the CRM.{% endif %}
+  </div>
+{% endif %}
+
+{% if run and run.summary.in_sync %}
+<details class="insync">
+  <summary>{{ run.summary.in_sync|length }} locations already correct in the CRM</summary>
+  <ul>{% for s in run.summary.in_sync %}<li>{{ s.name }} · <a href="{{ crm_link(s.account_id) }}" target="_blank" rel="noopener"><code>{{ s.account_id }}</code></a></li>{% endfor %}</ul>
+</details>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,44 @@
+{% set p = row.payload %}
+<article class="card k-{{ p.kind }}{% if not actions %} decided{% endif %}" id="p-{{ row.key }}">
+  {% if not actions %}
+    <div style="margin-bottom: 8px; display: flex; align-items: center;"><span class="stamp {{ row.status }}">{{ row.status }}</span><span class="when">{{ row.decided_at or row.last_seen }}</span>
+      {% if row.status == 'rejected' %}<form method="post" action="{{ url_for('reopen', key=row.key) }}" style="margin: 0 0 0 auto"><button class="btn btn-reject">Reopen</button></form>{% endif %}
+      {% if row.status == 'approved' %}<form method="post" action="{{ url_for('undo', key=row.key) }}" style="margin: 0 0 0 auto"><button class="btn btn-reject" data-busy="Undoing in CRM" title="Writes the old values back to the CRM">Undo</button></form>{% endif %}
+    </div>
+  {% endif %}
+  <div class="tag"><span class="dot"></span>{{ KIND_LABEL.get(p.kind, p.kind) }}</div>
+  <h3>{{ p.title }}</h3>
+  {% if p.summary %}<div class="callout"><span class="callout-label">Summary</span>{{ p.summary|replace(' (Parent Account)', '')|replace("It's under no parent,", 'It has no parent company,') }}</div>{% endif %}
+
+  <ul class="evidence">
+    {% for e in p.evidence %}<li{% if e.startswith('SOP') %} class="sop"{% endif %}>{{ e }}</li>{% endfor %}
+  </ul>
+
+  <table class="diff">
+    <thead><tr><th></th><th>Account</th><th>Field</th><th>Now</th><th>After approval</th></tr></thead>
+    <tbody>
+    {% for op in p.ops %}
+      {% for field, value in op.fields.items() %}
+        <tr>
+          <td>{% if loop.first %}<span class="op">{{ op.op }}</span>{% endif %}</td>
+          <td class="acct">{% if loop.first %}{% if op.account_id %}<a href="{{ crm_link(op.account_id) }}" target="_blank" rel="noopener">{{ op.account_id }}</a>{% else %}<span class="empty">new account</span>{% endif %}{% endif %}</td>
+          <td class="field">{{ field }}</td>
+          {% set labels = p.get('labels', {}) %}
+          <td>{% set old = p.before.get(op.account_id, {}).get(field, '') if op.account_id else '' %}{% if op.op == 'create' %}{% elif field == 'note' %}<span class="empty">existing note kept</span>{% elif old %}<span class="old">{{ labels.get(old, old) }}</span>{% else %}<span class="empty">blank</span>{% endif %}</td>
+          <td>{% if field == 'note' %}<span class="new note">+ {{ value }}</span>{% elif value == '$new' %}<span class="new">the new account above</span>{% else %}<span class="new">{{ labels.get(value, value) }}</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+    {% endfor %}
+    </tbody>
+  </table>
+
+  {% if row.result and row.result.error %}<div class="failed-note">Last attempt failed: {{ row.result.error }}</div>{% endif %}
+
+  {% if actions %}
+  <div class="actions">
+    <form method="post" action="{{ url_for('approve', key=row.key) }}"><input type="hidden" name="kind" value="{{ kind or '' }}"><button class="btn btn-approve" data-busy="Writing to CRM">Approve</button></form>
+    <form method="post" action="{{ url_for('reject', key=row.key) }}"><input type="hidden" name="kind" value="{{ kind or '' }}"><button class="btn btn-reject" data-busy="Rejecting">Reject</button></form>
+    <span class="hint">Approve writes to the CRM now</span>
+  </div>
+  {% endif %}
+</article>

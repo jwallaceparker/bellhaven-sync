@@ -1,0 +1,50 @@
+# Daily run of the Bellhaven pipeline on GitHub Actions (not live; included as the
+# schedule I would use in a hosted setup).
+#
+# The pipeline only queues proposals; it never writes to the CRM. Re-runs are safe
+# because decisions live in bellhaven.db, which this job carries between runs with
+# the Actions cache. In production that file would be a shared database the review
+# app also reads, rather than a cache.
+name: daily-bellhaven-sync
+
+on:
+  schedule:
+    - cron: "0 11 * * *"   # 06:00 Eastern (11:00 UTC)
+  workflow_dispatch: {}     # allow a manual run from the Actions tab
+
+concurrency:
+  group: bellhaven-sync     # never two runs at once against the same store
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements.txt
+
+      - name: Restore decisions store
+        uses: actions/cache/restore@v4
+        with:
+          path: bellhaven.db
+          key: bellhaven-db-${{ github.run_id }}
+          restore-keys: bellhaven-db-
+
+      - name: Run pipeline
+        env:
+          BH_TOKEN: ${{ secrets.BH_TOKEN }}
+          BH_BASE: https://analyst-assessment-production.up.railway.app
+        run: python pipeline.py
+
+      - name: Save decisions store
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: bellhaven.db
+          key: bellhaven-db-${{ github.run_id }}

@@ -1,0 +1,8 @@
+# Bellhaven sync: queue proposals every morning at 6:00 Eastern.
+# Runs on the same machine as the review app, so both share bellhaven.db
+# (the decisions store that keeps re-runs from re-proposing decided items).
+# The pipeline never writes to the CRM; it only fills the review queue.
+#
+# Install:  crontab deploy/crontab      (edit the path first)
+CRON_TZ=America/New_York
+0 6 * * * cd /path/to/clipboard-bellhaven && .venv/bin/python pipeline.py >> logs/pipeline.log 2>&1

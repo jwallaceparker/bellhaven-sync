@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bellhaven sync · review</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Bellhaven sync <small>CRM review desk</small></div>
+  <nav>
+    <a href="{{ url_for('queue') }}" {% if request.endpoint == 'queue' %}aria-current="page"{% endif %}>Review queue</a>
+    <a href="{{ url_for('history') }}" {% if request.endpoint == 'history' %}aria-current="page"{% endif %}>History</a>
+  </nav>
+  <form method="post" action="{{ url_for('run_pipeline') }}" style="margin:0">
+    <button class="btn-run" type="submit" data-busy="Running">Run pipeline</button>
+  </form>
+</header>
+<div class="layout">
+  <aside class="rail">{% block rail %}{% endblock %}</aside>
+  <main>
+    <section class="runbox" id="runbox" hidden aria-live="polite">
+      <div class="runbox-head">
+        <span class="runbox-title"><span class="spinner"></span>Running pipeline</span>
+        <span class="runbox-count" id="runbox-count"></span>
+      </div>
+      <ol class="runbox-steps" id="runbox-steps">
+        <li data-step="web">Website</li><li data-step="crm">CRM</li><li data-step="match">Match</li><li data-step="save">Save</li>
+      </ol>
+      <div class="runbox-track"><span id="runbox-fill"></span></div>
+      <p class="runbox-now" id="runbox-now">Starting</p>
+    </section>
+    {% for cat, msg in get_flashed_messages(with_categories=true) %}
+      <div class="flash {{ cat }}" role="status">{{ msg }}</div>
+    {% endfor %}
+    {% block body %}{% endblock %}
+  </main>
+</div>
+<script>
+  // While a form posts, disable its button and show what is happening. Pages are plain
+  // server-rendered forms; this only adds feedback.
+  document.addEventListener("submit", function (e) {
+    var btn = e.target.querySelector("button");
+    if (!btn || btn.disabled) { e.preventDefault(); return; }
+    var label = btn.dataset.busy || "Working";
+    btn.disabled = true;
+    btn.classList.add("busy");
+    btn.innerHTML = '<span class="spinner"></span>' + label + "\u2026";
+    document.querySelectorAll("button").forEach(function (b) { if (b !== btn) b.disabled = true; });
+  });
+
+  // Pipeline progress: a box where the result message will land. Poll while a run is going;
+  // when it ends, fill to 100%, hold a beat, then reload so the result takes the box's place.
+  (function () {
+    var box = document.getElementById("runbox"), fill = document.getElementById("runbox-fill"),
+        count = document.getElementById("runbox-count"), now = document.getElementById("runbox-now"),
+        steps = document.querySelectorAll("#runbox-steps li"), runBtn = document.querySelector(".btn-run"),
+        order = ["web", "crm", "match", "save"], seen = false;
+    function stepOf(s) {
+      if (/CRM/.test(s.label)) return "crm";
+      if (/Matching/.test(s.label)) return "match";
+      if (/Saving/.test(s.label)) return "save";
+      return "web";
+    }
+    function show(s) {
+      var step = stepOf(s), at = order.indexOf(step);
+      steps.forEach(function (li, i) { li.className = i < at ? "done" : i === at ? "on" : ""; });
+      // Website reading is ~95% of the time, so it owns 0-88%; the last three steps share the rest.
+      var pct = step === "web" ? (s.total ? 88 * s.done / s.total : 2) : 88 + 4 * at;
+      fill.style.width = pct + "%";
+      count.textContent = s.total ? s.done + " / " + s.total + " pages" : "";
+      now.textContent = s.label.replace(/^Reading website \d+ \/ \d+ · /, "Read ");
+    }
+    function poll() {
+      fetch("{{ url_for('run_status') }}").then(function (r) { return r.json(); }).then(function (s) {
+        if (s.running) {
+          if (!seen) { seen = true; box.hidden = false; requestAnimationFrame(function () { box.classList.add("in"); }); }
+          document.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+          if (runBtn && !runBtn.classList.contains("busy")) { runBtn.classList.add("busy"); runBtn.innerHTML = '<span class="spinner"></span>Running\u2026'; }
+          show(s);
+          setTimeout(poll, 400);
+        } else if (seen) {
+          steps.forEach(function (li) { li.className = "done"; });
+          fill.style.width = "100%";
+          box.classList.add("finished");
+          now.textContent = "Done";
+          setTimeout(function () { location.reload(); }, 450);
+        }
+      }).catch(function () { setTimeout(poll, 1500); });
+    }
+    poll();
+  })();
+</script>
+</body>
+</html>

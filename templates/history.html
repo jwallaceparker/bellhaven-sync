@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block rail %}
+  <h4>History</h4>
+  <ul>
+    <li><a href="#decided"><span class="dot" style="--kc: var(--green-2)"></span>Decided<span class="count">{{ decided|length }}</span></a></li>
+    {% if stale %}<li><a href="#stale"><span class="dot"></span>Stale<span class="count">{{ stale|length }}</span></a></li>{% endif %}
+  </ul>
+  <p class="meta">Approved and rejected items are never proposed again. Stale items are ones the CRM no longer needs, usually because someone fixed them by hand.</p>
+{% endblock %}
+
+{% block body %}
+<div class="pagehead"><h1>History</h1><p>newest first</p></div>
+
+<h2 class="group-title" id="decided">Decided · {{ decided|length }}</h2>
+{% for row in decided %}{% with actions=false %}{% include "_card.html" %}{% endwith %}
+{% else %}
+  <div class="empty-state"><b>Nothing decided yet</b>Approvals and rejections from the review queue land here.</div>
+{% endfor %}
+
+{% if stale %}
+<h2 class="group-title" id="stale">Stale · {{ stale|length }}</h2>
+{% for row in stale %}{% with actions=false %}{% include "_card.html" %}{% endwith %}{% endfor %}
+{% endif %}
+{% endblock %}
